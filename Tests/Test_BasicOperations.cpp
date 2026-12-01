@@ -226,3 +226,340 @@ TEST_CASE("Basic Operations: Recalculate after multiple values changed")
 
     CHECK_EQ(stack.getValue(), 20);
 }
+
+
+// The following test are AI generated
+
+TEST_CASE("Basic Operations: Recalculate after setType")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    stack[2].setType(BlendBasicOperations::Add); // 1 -> 1 + 1 = 2 -> 2 + 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    stack[2].setType(BlendBasicOperations::Multiply); // 1 -> 1 + 1 = 2 -> 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setType - override")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    stack[2].setType(BlendBasicOperations::Override); // 2
+
+    CHECK_EQ(stack.getValue(), 2);
+
+    stack[2].setType(BlendBasicOperations::Add); // 1 -> 1 + 1 = 2 -> 2 + 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setType - to override on early layer")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 4 + 1 = 5
+
+    CHECK_EQ(stack.getValue(), 5);
+
+    stack[1].setType(BlendBasicOperations::Override); // 1 -> 1 -> 1 * 2 = 2 -> 2 + 1 = 3
+
+    CHECK_EQ(stack.getValue(), 3);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority - move later")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    // Move the Add layer (currently index 1) after the Multiply layer
+    stack[1].setPriority(1); // 1 -> 1 * 2 = 2 -> 2 + 1 = 3
+
+    CHECK_EQ(stack.getValue(), 3);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority - move earlier")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 1, 2)); // 1 * 2 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 2, 1));      // 2 + 1 = 3
+
+    CHECK_EQ(stack.getValue(), 3);
+
+    stack[2].setPriority(0); // 1 -> 1 + 1 = 2 -> 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority - override moved")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    // Move the first Override layer to the end
+    stack[0].setPriority(1); // 1 + 1 = 2 -> 2 * 2 = 4 -> override 1 => 1
+
+    CHECK_EQ(stack.getValue(), 1);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority - order index updated")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2));
+
+    // All same priority => order indices are 0, 1, 2
+    CHECK_EQ(stack[0].getOrderIndex(), 0);
+    CHECK_EQ(stack[1].getOrderIndex(), 1);
+    CHECK_EQ(stack[2].getOrderIndex(), 2);
+
+    // Move index 1 to priority 1 (after the Multiply layer)
+    stack[1].setPriority(1);
+
+    // The moved layer should now be applied last; the Multiply layer
+    // should have shifted to index 1.
+    CHECK_EQ(stack[2].getPriority(), 0);
+    CHECK_EQ(stack[1].getPriority(), 1);
+
+    // Recalculation still correct
+    CHECK_EQ(stack.getValue(), 3); // 1 -> 1 * 2 = 2 -> 2 + 1 = 3
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority - no-op same priority")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    stack[1].setPriority(0); // same priority, should not reorder
+
+    CHECK_EQ(stack.getValue(), 4);
+    CHECK_EQ(stack[1].getOrderIndex(), 1);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setType then setPriority")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2)); // 2 * 2 = 4
+
+    CHECK_EQ(stack.getValue(), 4);
+
+    stack[1].setType(BlendBasicOperations::Multiply); // 1 -> 1 * 1 = 1 -> 1 * 2 = 2
+    CHECK_EQ(stack.getValue(), 2);
+
+    stack[1].setPriority(1); // 1 -> 1 * 2 = 2 -> 2 * 1 = 2
+    CHECK_EQ(stack.getValue(), 2);
+
+    stack[1].setPriority(-1); // 1 -> 1 * 1 = 1 -> 1 * 2 = 2
+    CHECK_EQ(stack.getValue(), 2);
+}
+
+TEST_CASE("Basic Operations: Recalculate after setPriority then setType")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));      // 1 + 1 = 2
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 2, 2)); // 2 * 2 = 4
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 3, 1));      // 4 + 1 = 5
+
+    CHECK_EQ(stack.getValue(), 5);
+
+    // Move the last Add layer before the Multiply layer (priority 2),
+    // but after the Override and the first Add layer.
+    stack[3].setPriority(1); // 1 -> 1 + 1 = 2 -> 2 + 1 = 3 -> 3 * 2 = 6
+    CHECK_EQ(stack.getValue(), 6);
+
+    // Change it to Multiply
+    stack[3].setType(BlendBasicOperations::Multiply); // 1 -> 1 + 1 = 2 -> 2 * 1 = 2 -> 2 * 2 = 4
+    CHECK_EQ(stack.getValue(), 4);
+}
+
+TEST_CASE("Basic Operations: Override - value change below top override has no effect")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 1 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 2
+
+    CHECK_EQ(stack.getValue(), 3); // 5 -> override 1 -> +2
+
+    // Recalc starts at the top override, so this value is below it
+    stack[0].setValue(100);
+
+    CHECK_EQ(stack.getValue(), 3); // unaffected
+}
+
+TEST_CASE("Basic Operations: Override - remove top override reveals lower override")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 1
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10)); // order 2 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 3
+
+    CHECK_EQ(stack.getValue(), 15); // 10 + 5
+
+    stack.removeLayer(2); // remove the top override
+
+    CHECK_EQ(stack.getValue(), 8); // 1 + 2 + 5
+}
+
+TEST_CASE("Basic Operations: Override - remove only override recalcs from zero")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 1 (only override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 2
+
+    CHECK_EQ(stack.getValue(), 3); // 5 -> override 1 -> +2
+
+    // Recalc starts at the override, leaving cache at order 0 stale
+    stack[0].setValue(10);
+    CHECK_EQ(stack.getValue(), 3); // still masked
+
+    // Removing the override must recalc from 0, not use the stale cache
+    stack.removeLayer(1);
+
+    CHECK_EQ(stack.getValue(), 12); // 10 + 2
+}
+
+TEST_CASE("Basic Operations: Override - type change below top override, then remove top")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 1 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 2
+
+    CHECK_EQ(stack.getValue(), 3);
+
+    // Becomes an Override, but masked by the top override
+    stack[0].setType(BlendBasicOperations::Override);
+    CHECK_EQ(stack.getValue(), 3);
+
+    // Now the lower override (order 0) should take effect
+    stack.removeLayer(1);
+    CHECK_EQ(stack.getValue(), 7); // override 5 + 2
+}
+
+TEST_CASE("Basic Operations: Override - add override above current top")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1)); // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));      // order 1
+
+    CHECK_EQ(stack.getValue(), 3);
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10)); // order 2 (new top)
+
+    CHECK_EQ(stack.getValue(), 10);
+}
+
+TEST_CASE("Basic Operations: Override - insert layer below top override")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 1 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 2
+
+    CHECK_EQ(stack.getValue(), 3); // 5 -> override 1 -> +2
+
+    // Insert at priority -1, i.e. below the override
+    stack.addLayer(LayerT(BlendBasicOperations::Add, -1, 100)); // order 0
+
+    // Order: Add(100) @0, Add(5) @1, Override(1) @2, Add(2) @3
+    CHECK_EQ(stack.getValue(), 3); // top override still masks everything below
+}
+
+TEST_CASE("Basic Operations: Override - type change of top override after stale cache below")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 1
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10)); // order 2 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 3
+
+    CHECK_EQ(stack.getValue(), 15); // 10 + 5
+
+    // Recalc starts at the override (order 2), so cache at orders 0..1 is stale
+    stack[1].setValue(20);
+    CHECK_EQ(stack.getValue(), 15); // still masked
+
+    // Change the top override to Add. Recalc must start from 0, because
+    // the cache at orders 0..1 has never been computed with the new values.
+    stack[2].setType(BlendBasicOperations::Add);
+
+    CHECK_EQ(stack.getValue(), 36); // 1 + 20 + 10 + 5
+}
+
+TEST_CASE("Basic Operations: Override - insert below top override then downgrade it")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));       // order 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));  // order 1 (top override)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));       // order 2
+
+    CHECK_EQ(stack.getValue(), 3);
+
+    // Insert below the override. Its order_index shifts from 1 to 2,
+    // but addLayer only does `max(topOverride, new_order)` — no shift.
+    stack.addLayer(LayerT(BlendBasicOperations::Add, -1, 100)); // order 0
+
+    // Order: Add(100)@0, Add(5)@1, Override(1)@2, Add(2)@3
+    // topOverrideLayerOrderIndex is still 1 (stale), should be 2
+    CHECK_EQ(stack.getValue(), 3); // still passes (override masks)
+
+    // Now downgrade the override. Because topOverrideLayerOrderIndex is stale (1),
+    // the check `order_index == topOverrideLayerOrderIndex` fails (2 != 1),
+    // so topOverrideLayerOrderIndex is never recomputed.
+    stack[1].setType(BlendBasicOperations::Add);
+
+    // Correct: 100 + 5 + 1 + 2 = 108
+    CHECK_EQ(stack.getValue(), 108);
+}
