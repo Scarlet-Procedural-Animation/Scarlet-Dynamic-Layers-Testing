@@ -228,7 +228,9 @@ TEST_CASE("Basic Operations: Recalculate after multiple values changed")
 }
 
 
-// The following test are AI generated
+// THE FOLLOWING TESTS ARE AI GENERATED (and only checked if the fail)
+//===============================================================================================================//
+
 
 TEST_CASE("Basic Operations: Recalculate after setType")
 {
@@ -562,4 +564,171 @@ TEST_CASE("Basic Operations: Override - insert below top override then downgrade
 
     // Correct: 100 + 5 + 1 + 2 = 108
     CHECK_EQ(stack.getValue(), 108);
+}
+
+TEST_CASE("Basic Operations: Value change on top override propagates")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));        // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10));  // id 1 (top)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 3));        // id 2
+    CHECK_EQ(stack.getValue(), 13);
+
+    stack[1].setValue(100);
+    CHECK_EQ(stack.getValue(), 103);
+}
+
+TEST_CASE("Basic Operations: Value change on non-top override is masked")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 5));   // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10));  // id 1 (top)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));        // id 2
+    CHECK_EQ(stack.getValue(), 12);
+
+    stack[0].setValue(100);                                         // masked
+    CHECK_EQ(stack.getValue(), 12);
+}
+
+TEST_CASE("Basic Operations: Remove layer between two overrides")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));        // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 5));   // id 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 100));      // id 2 (between)
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 10));  // id 3 (top)
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));        // id 4
+    CHECK_EQ(stack.getValue(), 12);                                 // masked by top
+
+    stack.removeLayer(2);                                           // still masked
+    CHECK_EQ(stack.getValue(), 12);
+
+    stack.removeLayer(3);                                           // middle override surfaces
+    CHECK_EQ(stack.getValue(), 7);                                  // override 5 + 2
+}
+
+TEST_CASE("Basic Operations: All overrides — last wins")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 2));
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 3));
+    CHECK_EQ(stack.getValue(), 3);
+}
+
+
+TEST_CASE("Basic Operations: Remove all layers returns zero and stack is reusable")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 5));
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 3));
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 2));
+    CHECK_EQ(stack.getValue(), 16);
+
+    stack.removeLayer(0);
+    stack.removeLayer(1);
+    stack.removeLayer(2);
+    CHECK_EQ(stack.getValue(), 0);
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 7));        // reused after empty
+    CHECK_EQ(stack.getValue(), 7);
+}
+
+TEST_CASE("Basic Operations: Remove by id after a mid-stack removal")
+{
+    StackT stack;
+    INT idA = stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 1));
+    INT idB = stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 10));
+    INT idC = stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));
+    CHECK_EQ(stack.getValue(), 12);                                 // 1 * 10 + 2
+
+    stack.removeLayer(idB);                                         // remove the Multiply by id
+    CHECK_EQ(stack.getValue(), 3);                                  // 1 + 2
+
+    // idA and idC must still resolve to the surviving layers
+    stack[idA].setValue(5);
+    CHECK_EQ(stack.getValue(), 7);
+}
+
+
+TEST_CASE("Basic Operations: Priority swap reorders non-commutative operations")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 10));       // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 1, 3));   // id 1
+    CHECK_EQ(stack.getValue(), 30);                                 // 10 * 3
+
+    stack[1].setPriority(-1);                                       // Multiply moves first
+    CHECK_EQ(stack.getValue(), 13);                                 // 3 + 10
+}
+
+TEST_CASE("Basic Operations: Negative and gapped priorities")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, -100, 2));     // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 3));   // id 1
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 100, 5));      // id 2
+    CHECK_EQ(stack.getValue(), 11);                                 // 2 * 3 + 5
+
+    stack.addLayer(LayerT(BlendBasicOperations::Add, -50, 10));     // id 3
+    CHECK_EQ(stack.getValue(), 41);                                 // ((2 + 10) * 3) + 5
+}
+
+TEST_CASE("Basic Operations: Move base layer up")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));        // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 5));   // id 1
+    CHECK_EQ(stack.getValue(), 10);                                 // 2 * 5
+
+    stack[0].setPriority(1);                                        // Add moves after Multiply
+    CHECK_EQ(stack.getValue(), 7);                                  // 5 + 2
+}
+
+TEST_CASE("Basic Operations: Interleaved type/priority/value changes")
+{
+    StackT stack;
+
+    stack.addLayer(LayerT(BlendBasicOperations::Override, 0, 1));   // id 0
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 2));        // id 1
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 3));   // id 2
+    CHECK_EQ(stack.getValue(), 9);                                  // (1 + 2) * 3
+
+    stack[2].setType(BlendBasicOperations::Add);                    // 1 + 2 + 3
+    CHECK_EQ(stack.getValue(), 6);
+
+    stack[1].setPriority(1);                                        // Ovr(1), Add(3), Add(2)
+    CHECK_EQ(stack.getValue(), 6);
+
+    stack[2].setPriority(-1);                                       // Add(3), Ovr(1), Add(2)
+    CHECK_EQ(stack.getValue(), 3);
+
+    stack[0].setType(BlendBasicOperations::Multiply);               // Add(3), Mul(1), Add(2)
+    CHECK_EQ(stack.getValue(), 5);                                  // 3 * 1 + 2
+}
+
+TEST_CASE("Basic Operations: getValue is idempotent")
+{
+    StackT stack;
+    stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));
+    stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 3));
+    CHECK_EQ(stack.getValue(), 15);
+    CHECK_EQ(stack.getValue(), 15);
+    CHECK_EQ(stack.getValue(), 15);
+}
+
+TEST_CASE("Basic Operations: Zero-valued base and negative values")
+{
+    SUBCASE("Zero-valued Multiply base") {
+        StackT stack;
+        stack.addLayer(LayerT(BlendBasicOperations::Multiply, 0, 0));
+        stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 5));
+        CHECK_EQ(stack.getValue(), 5);
+    }
+    SUBCASE("Negative values") {
+        StackT stack;
+        stack.addLayer(LayerT(BlendBasicOperations::Add, 0, -5));
+        stack.addLayer(LayerT(BlendBasicOperations::Add, 0, 3));
+        CHECK_EQ(stack.getValue(), -2);
+    }
 }
