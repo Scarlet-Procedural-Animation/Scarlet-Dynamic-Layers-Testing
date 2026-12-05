@@ -5,7 +5,7 @@
 
 using namespace DynamicLayers;
 
-namespace Test
+namespace Test::BasicOperations
 {
 
 template <template <class, template <class, class, class> class> class TStack>
@@ -785,4 +785,4 @@ TEST_CASE_TEMPLATE("Basic Operations: Zero-valued base and negative values", Tes
     }
 }
 
-} // namespace Test
+} // namespace Test::BasicOperations
